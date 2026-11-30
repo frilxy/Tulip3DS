@@ -11,11 +11,35 @@ on:
 jobs:
   build-3dsx:
     runs-on: ubuntu-latest
-    container: devkitpro/devkitarm:latest
+    # 上游 client 使用 AM_InstallTicketBegin，该 API 在 libctru 2.6.0 起被移除；
+    # 因此固定到仍带 libctru 2.5.0 的 devkitARM 镜像。
+    container: devkitpro/devkitarm:20250527
 
     steps:
       - name: Check-out repository
         uses: actions/checkout@v6
+
+      # 镜像里没有 xxd（vim-common），而该镜像的 apt 源（bullseye-backports）已失效，
+      # 这里补一个最小的 `xxd -i` 实现，够 make_base 把 basetik.bin 嵌成 C 数组。
+      - name: Provide xxd
+        run: |
+          cat > /usr/local/bin/xxd <<'SH'
+          #!/bin/bash
+          set -e
+          [ "$1" = "-i" ] || { echo "only -i is implemented" >&2; exit 1; }
+          in=$2
+          out=${3:-/dev/stdout}
+          name=$(basename "$in" | tr -c '[:alnum:]' '_' | sed -e 's/_*$//' -e 's/^\([0-9]\)/_\1/')
+          {
+            printf 'const unsigned char %s[] = {\n' "$name"
+            od -An -v -tu1 "$in" |
+              awk '{for (i = 1; i <= NF; i++) { printf "  0x%02x,%s", $i, (++n % 12 == 0 ? "\n" : " ") }}'
+            printf '\n};\nconst unsigned int %s_len = %s;\n' "$name" "$(wc -c < "$in")"
+          } > "$out"
+          SH
+          chmod +x /usr/local/bin/xxd
+          xxd -i client/source/basetik.bin /tmp/basetik.bin.c
+          head -2 /tmp/basetik.bin.c
 
       - name: Build client (3DSX)
         run: |
