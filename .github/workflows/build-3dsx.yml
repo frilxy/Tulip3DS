@@ -1,0 +1,36 @@
+name: Build 3DSX
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [qt-hans]
+  workflow_dispatch:
+
+jobs:
+  build-3dsx:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitarm:latest
+
+    steps:
+      - name: Check-out repository
+        uses: actions/checkout@v6
+
+      - name: Build client (3DSX)
+        run: |
+          make -C client -j"$(nproc)" \
+            output/3ds-arm/3ds/Tulip3DS-Client/Tulip3DS-Client.3dsx
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p artifacts
+          cp client/output/3ds-arm/3ds/Tulip3DS-Client/Tulip3DS-Client.3dsx artifacts/
+          ls -l artifacts
+
+      - name: Upload 3DSX
+        uses: actions/upload-artifact@v7
+        with:
+          name: Tulip3DS-Client-3dsx
+          path: artifacts/Tulip3DS-Client.3dsx
+          if-no-files-found: error
